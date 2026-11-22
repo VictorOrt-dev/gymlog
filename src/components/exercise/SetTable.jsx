@@ -13,7 +13,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  * Aujourd'hui vs la dernière fois, série principale par série principale.
  * La ligne « À battre » montre le chiffre exact à dépasser ; un record illumine sa ligne.
  */
-export default function SetTable({ mainSets, prevSets, prevAt, records, editing, flash, nextVisible, rowsWanted, onEdit, onDelete }) {
+export default function SetTable({ mainSets, prevSets, prevAt, newHere = false, records, editing, flash, nextVisible, rowsWanted, onEdit, onDelete }) {
   const n = mainSets.length;
   const rows = Math.max(n + 1, rowsWanted);
   return (
@@ -22,7 +22,7 @@ export default function SetTable({ mainSets, prevSets, prevAt, records, editing,
         <span />
         <span>Aujourd'hui</span>
         <span />
-        <span className="truncate text-right">{prevAt ? cap(ago(prevAt)) : 'Première fois'}</span>
+        <span className="truncate text-right">{prevAt ? cap(ago(prevAt)) : newHere ? 'Première fois ici' : 'Première fois'}</span>
       </div>
       <div>
         {Array.from({ length: rows }, (_, k) => {
@@ -48,7 +48,7 @@ export default function SetTable({ mainSets, prevSets, prevAt, records, editing,
                     {s.rir != null && <span className={`ml-2 text-[13px] ${s.rir === 0 ? 'font-semibold text-white/85' : 'text-muted'}`}>{rirText(s.rir)}</span>}
                   </>
                 ) : isNext ? (
-                  <span className="text-[15px] font-semibold text-pink">{p ? 'À battre' : n ? 'Série bonus' : 'Pose ta référence'}</span>
+                  <span className="text-[15px] font-semibold text-pink">{p ? 'À battre' : n ? 'Série bonus' : 'Ta référence'}</span>
                 ) : (
                   <span className="text-muted" aria-hidden="true">–</span>
                 )}

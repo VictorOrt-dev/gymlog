@@ -1,10 +1,11 @@
+import { DEFAULT_GYM } from './gyms';
 import { startFromSets } from './session';
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 export const slug = (s) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export const VERSION = 7;
+export const VERSION = 8;
 export const DEFAULT_REST = 120;
 export const CUSTOM_GROUP = 'Mes exercices';
 
@@ -159,7 +160,7 @@ export const RANGES = [[3, 5], [5, 8], [6, 10], [8, 12], [10, 15], [12, 20]];
 
 export const libraryExercises = () =>
   Object.entries(LIBRARY).flatMap(([group, list]) =>
-    list.map(([name, inc, rest]) => ({ id: slug(name), name, group, sec: SECONDARY[name] ?? [], inc, rest, range: defaultRange(rest), ...(PAIR_DEFAULT.has(slug(name)) ? { pair: true } : {}) })),
+    list.map(([name, inc, rest]) => ({ id: slug(name), name, group, sec: SECONDARY[name] ?? [], inc, rest, range: defaultRange(rest), ...(PAIR_DEFAULT.has(slug(name)) ? { pair: true } : {}), ...(isMachineName(name) ? { machine: true } : {}) })),
   );
 
 /** Modèles prêts à l'emploi : on les ajoute à ses séances, puis on les modifie comme on veut. */
@@ -183,7 +184,7 @@ const DEFAULT_TEMPLATES = ['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full body'
 const WEEK = [0, null, 1, null, 2, null, null];
 
 export function seedProfile(name) {
-  const profile = { id: uid(), name };
+  const profile = { id: uid(), name, gyms: [{ ...DEFAULT_GYM }], gymId: DEFAULT_GYM.id };
   const templates = DEFAULT_TEMPLATES.map((n) => templateFromModel(profile.id, n));
   const plan = WEEK.map((i) => (i == null ? null : templates[i].id));
   return { profile, templates, plan };
@@ -212,6 +213,10 @@ export const PAIR_DEFAULT = new Set(
     'Curl incliné haltères', 'Fentes haltères', 'Fentes marchées', 'Fentes bulgares', 'Step-up',
   ].map(slug),
 );
+
+/** Exercices dont la charge dépend de la machine (poulies, machines guidées, Smith…) : comparés salle par salle. */
+const MACHINE_RE = /machine|poulie|smith|pec deck|leg extension|leg curl|presse|hack squat|tirage|face pull|corde|mollets|abduction|adduction/i;
+export const isMachineName = (name) => MACHINE_RE.test(name);
 
 const LIB_REST = new Map(Object.values(LIBRARY).flat().map(([name, , rest]) => [slug(name), rest]));
 /** « Lourd » (gros polyarticulaire, repos long dans la bibliothèque) ou « léger » (machine, poulie, isolation). */
@@ -320,6 +325,17 @@ export function migrate(input) {
     const sessions = s.sessions.map(startFromSets).sort((a, b) => a.startedAt - b.startedAt);
     const drafts = Object.fromEntries(Object.entries(s.drafts ?? {}).map(([pid, d]) => [pid, d ? startFromSets(d) : d]));
     s = { ...s, v: 7, sessions, drafts };
+  }
+  if (s.v < 8) {
+    // v7 → v8 : salles. Chaque profil reçoit sa salle principale (l'historique, sans salle, lui appartient d'office :
+    // aucune séance n'est réécrite) ; « dépend de la machine » coché sur les machines et poulies de la bibliothèque.
+    const lib = new Map(libraryExercises().map((e) => [e.id, e]));
+    s = {
+      ...s,
+      v: 8,
+      profiles: s.profiles.map((p) => (p.gyms?.length ? p : { ...p, gyms: [{ ...DEFAULT_GYM }], gymId: DEFAULT_GYM.id })),
+      exercises: s.exercises.map((e) => (e.machine == null && lib.get(e.id)?.machine ? { ...e, machine: true } : e)),
+    };
   }
   // Données existantes sans le drapeau : l'app était déjà utilisée, pas d'écran de bienvenue.
   if (s.onboarded == null) s = { ...s, onboarded: true };

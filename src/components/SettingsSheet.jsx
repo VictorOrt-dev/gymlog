@@ -4,6 +4,8 @@ import { useStore } from '../lib/store';
 import { ago } from '../lib/training';
 import Sheet from './Sheet';
 import { useToast } from './Toast';
+import { Close, Plus } from './Icons';
+import { gymsOf } from '../lib/gyms';
 
 /** Sauvegarde à refaire : des séances depuis le dernier export, et plus d'une semaine (ou jamais, dès 3 séances). */
 export const isExportStale = (state) => {
@@ -14,7 +16,7 @@ export const isExportStale = (state) => {
 
 /** Réglages, derrière l'avatar : ton prénom et tes données (l'app est personnelle, une personne par téléphone). */
 export default function SettingsSheet({ open, onClose }) {
-  const { state, renameProfile, setProfileInfo, exportData, replaceAll } = useStore();
+  const { state, renameProfile, setProfileInfo, exportData, replaceAll, addGym, renameGym, deleteGym } = useStore();
   const notify = useToast();
   const fileRef = useRef(null);
   const stale = isExportStale(state);
@@ -96,10 +98,48 @@ export default function SettingsSheet({ open, onClose }) {
       </div>
       <p className="mt-2 px-4 text-[13px] text-muted">Seulement pour situer ta force dans Progrès.</p>
 
+      <h3 className="mb-2 mt-7 px-1 text-[20px] font-bold tracking-tight">Mes salles</h3>
+      <div className="overflow-hidden rounded-2xl bg-fill">
+        {gymsOf(profile).map((g, i) => (
+          <div key={g.id} className="sep flex items-center pr-1">
+            <input
+              defaultValue={g.name}
+              maxLength={30}
+              aria-label={`Nom de la salle ${i + 1}`}
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v && v !== g.name) renameGym(g.id, v);
+                else e.target.value = g.name;
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              enterKeyHint="done"
+              className="h-12 min-w-0 flex-1 bg-transparent px-4 text-[17px] outline-none"
+            />
+            {i === 0 ? (
+              <span className="shrink-0 pr-3 text-[13px] text-muted">Principale</span>
+            ) : (
+              <button
+                onClick={() => confirm(`Supprimer « ${g.name} » ?\nSes séances passent dans ta salle principale.`) && deleteGym(g.id)}
+                aria-label={`Supprimer ${g.name}`}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted active:bg-fill-hi"
+              >
+                <Close className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+        ))}
+        <button onClick={() => addGym(`Salle ${gymsOf(profile).length + 1}`)} className="sep flex h-12 w-full items-center gap-2 px-4 text-[17px] text-pink active:opacity-50">
+          <Plus className="h-5 w-5" /> Ajouter une salle
+        </button>
+      </div>
+      <p className="mt-2 px-4 text-[13px] leading-snug text-muted">
+        Tu t’entraînes à plusieurs endroits ? Les machines et poulies ne se comparent qu’entre séances de la même salle ; barres et haltères partout. Ton historique est dans la salle principale.
+      </p>
+
       <h3 className="mb-2 mt-7 px-1 text-[20px] font-bold tracking-tight">Mes données</h3>
       <div className="overflow-hidden rounded-2xl bg-fill">
         <button onClick={async () => (await exportData()) && notify('Sauvegarde envoyée')} className="sep flex h-12 w-full items-center px-4 text-[17px] text-pink active:opacity-50">
-          Sauvegarder (iCloud, Drive, AirDrop…)
+          Sauvegarder (iCloud, Drive…)
         </button>
         <button onClick={() => fileRef.current?.click()} className="sep flex h-12 w-full items-center px-4 text-[17px] text-pink active:opacity-50">
           Restaurer une sauvegarde

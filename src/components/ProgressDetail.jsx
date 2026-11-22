@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { repRecords } from '../lib/stats';
+import { comparableSessions, gymsWithData, latestGymFor, splitsByGym } from '../lib/gyms';
 import { useStore } from '../lib/store';
 import { METRICS, bestOf, e1rm, fmtSet, loadFactor, pctChange, previousOf, seriesFor } from '../lib/training';
 import { LineChart, Segmented } from './Charts';
@@ -46,16 +47,24 @@ export default function ProgressDetail({ exerciseId, onClose, backLabel = 'Accue
   const [active, setActive] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [sessionId, setSessionId] = useState(null);
+  const [gymPick, setGymPick] = useState(null); // machine faite dans plusieurs salles : courbe d'une salle à la fois
 
   useEffect(() => {
     setMetric('best');
     setRange('all');
     setActive(null);
     setShowAll(false);
+    setGymPick(null);
   }, [exerciseId]);
 
-  const mine = useMemo(() => state.sessions.filter((s) => s.profileId === state.profileId), [state.sessions, state.profileId]);
-  const series = useMemo(() => (open ? seriesFor(mine, exerciseId, metric, loadFactor(state.exercises.find((e) => e.id === exerciseId))) : null), [mine, exerciseId, metric, open, state.exercises]);
+  const all = useMemo(() => state.sessions.filter((s) => s.profileId === state.profileId), [state.sessions, state.profileId]);
+  const exercise = state.exercises.find((e) => e.id === exerciseId);
+  const profile = state.profiles.find((p) => p.id === state.profileId) ?? state.profiles[0];
+  const split = open && splitsByGym(exercise, profile);
+  const placeOptions = split ? gymsWithData(all, exerciseId, profile) : [];
+  const gym = split ? (placeOptions.some((g) => g.id === gymPick) ? gymPick : latestGymFor(all, exerciseId, profile)) : null;
+  const mine = useMemo(() => (split ? comparableSessions(all, exercise, gym, profile) : all), [all, split, exercise, gym, profile]);
+  const series = useMemo(() => (open ? seriesFor(mine, exerciseId, metric, loadFactor(exercise)) : null), [mine, exerciseId, metric, open, exercise]);
   const empty = open && series && !series.points.length;
 
   useEffect(() => {
@@ -106,6 +115,7 @@ export default function ProgressDetail({ exerciseId, onClose, backLabel = 'Accue
         <h1 className="text-[30px] font-bold leading-tight tracking-tight">{name}</h1>
 
         <div className="mt-4 space-y-2">
+          {placeOptions.length > 1 && <Segmented label="Salle" options={placeOptions.map((g) => [g.id, g.name])} value={gym} onChange={reset(setGymPick)} size="h-11 text-[13px]" />}
           <Segmented label="Indicateur" options={[['best', series.bw ? 'Reps max' : 'Force'], ['effective', series.bw ? 'Reps de travail' : 'Tonnage effectif']]} value={metric} onChange={reset(setMetric)} />
           <Segmented label="Période" options={RANGES.map(([k, t]) => [k, t])} value={range} onChange={reset(setRange)} size="h-11 text-[13px]" />
         </div>

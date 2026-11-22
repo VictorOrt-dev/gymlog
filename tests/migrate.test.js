@@ -21,7 +21,8 @@ describe('Migration des données', () => {
   it('ne perd ni séance, ni profil, ni planning, ni exercice perso', () => {
     const m = migrate(v1());
     expect(m.sessions).toEqual(v1().sessions);
-    expect(m.profiles).toEqual(v1().profiles);
+    expect(m.profiles.map(({ gyms, gymId, ...p }) => p)).toEqual(v1().profiles); // eslint-disable-line no-unused-vars
+    expect(m.profiles.every((p) => p.gyms.length === 1 && p.gymId === p.gyms[0].id)).toBe(true); // + la salle principale
     expect(m.plans).toEqual(v1().plans);
     expect(m.exercises.find((e) => e.id === 'perso')).toMatchObject({ name: 'Mon exo', group: CUSTOM_GROUP });
   });

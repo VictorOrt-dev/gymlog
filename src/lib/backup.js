@@ -34,6 +34,7 @@ function checkSession(s, i, profileIds) {
   check(profileIds.has(s.profileId), `${where} : profil inconnu`);
   check(isNum(s.startedAt, 0), `${where} : date invalide`);
   check(s.endedAt == null || isNum(s.endedAt, 0), `${where} : date de fin invalide`);
+  check(s.gymId == null || isStr(s.gymId), `${where} : salle invalide`);
   check(Array.isArray(s.items), `${where} : liste d'exercices manquante`);
   s.items.forEach((it, j) => {
     check(isObj(it) && isStr(it.exerciseId) && Array.isArray(it.sets), `${where}, exercice ${j + 1} : illisible`);
@@ -53,6 +54,8 @@ export function validate(data) {
     check(isObj(p) && isStr(p.id) && typeof p.name === 'string', `Profil n° ${i + 1} invalide`);
     check(p.bw == null || isNum(p.bw, 25, 350), `Profil « ${p.name} » : poids de corps invalide`);
     check(p.sex == null || p.sex === 'h' || p.sex === 'f', `Profil « ${p.name} » : sexe invalide`);
+    check(p.gyms == null || (Array.isArray(p.gyms) && p.gyms.length > 0 && p.gyms.every((g) => isObj(g) && isStr(g.id) && typeof g.name === 'string')), `Profil « ${p.name} » : salles invalides`);
+    check(p.gymId == null || isStr(p.gymId), `Profil « ${p.name} » : salle courante invalide`);
   });
   const profileIds = new Set(data.profiles.map((p) => p.id));
   check(profileIds.size === data.profiles.length, 'Deux profils ont le même identifiant.');
@@ -63,6 +66,7 @@ export function validate(data) {
     check(isObj(e) && isStr(e.id) && isStr(e.name), `Exercice n° ${i + 1} invalide`);
     check(e.inc == null || isNum(e.inc, 0.25, 50), `Exercice « ${e.name} » : pas de charge invalide`);
     check(e.pair == null || typeof e.pair === 'boolean', `Exercice « ${e.name} » : option « 2 haltères » invalide`);
+    check(e.machine == null || typeof e.machine === 'boolean', `Exercice « ${e.name} » : option « dépend de la machine » invalide`);
     check(e.range == null || (Array.isArray(e.range) && e.range.length === 2 && e.range.every((x) => Number.isInteger(x) && x > 0) && e.range[0] < e.range[1]), `Exercice « ${e.name} » : fourchette invalide`);
   });
 

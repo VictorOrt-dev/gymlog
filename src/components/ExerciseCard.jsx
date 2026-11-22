@@ -31,7 +31,7 @@ const IconButton = ({ label, onClick, children }) => (
  * Trois sortes de séries : principales (comparées, records, objectif), échauffements et drop sets (notés à part).
  * L'objectif suit une double progression par fourchette, ajustée à la forme du jour et à la décharge.
  */
-export default function ExerciseCard({ exercise, item, prev, history = [], note, stalled, form = 'ok', deload = false, superset, open, onToggle, onMenu, onChart, onAdd, onUpdate, onDelete }) {
+export default function ExerciseCard({ exercise, item, prev, history = [], note, stalled, newHere = false, form = 'ok', deload = false, superset, open, onToggle, onMenu, onChart, onAdd, onUpdate, onDelete }) {
   const sets = item.sets;
   const indexed = sets.map((s, i) => ({ s, i }));
   const warmups = indexed.filter((x) => x.s.wu);
@@ -66,6 +66,14 @@ export default function ExerciseCard({ exercise, item, prev, history = [], note,
   };
 
   const [entry, setEntry] = useState(() => workEntry());
+  // L'objectif change avant la 1re série (forme du jour, salle, décharge) : la saisie suit, sans écraser une série commencée
+  const goalKey = goal ? `${goal.w}×${goal.r}` : 'aucun';
+  const firstGoal = useRef(goalKey);
+  useEffect(() => {
+    if (firstGoal.current === goalKey) return;
+    firstGoal.current = goalKey;
+    if (nM === 0 && mode === 'work' && editing == null) setEntry(workEntry());
+  }, [goalKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState('work'); // 'work' | 'wu' | 'drop' pour la prochaine série
   const [editing, setEditing] = useState(null); // index réel de la série en correction
   const [flash, setFlash] = useState(null); // ligne qui vient d'être enregistrée (retour visuel)
@@ -175,7 +183,7 @@ export default function ExerciseCard({ exercise, item, prev, history = [], note,
             <div className={`truncate tracking-tight ${open ? 'text-[22px] font-bold' : 'text-[17px] font-semibold'}`}>{exercise.name}</div>
             {!open && (
               <div className="truncate text-[15px] text-muted">
-                {nM ? summarize(main(sets)) : prev ? <>Dernière fois · {summarize(prevSets)}</> : 'Nouvel exercice'}
+                {nM ? summarize(main(sets)) : prev ? <>Dernière fois · {summarize(prevSets)}</> : newHere ? 'Première fois dans cette salle' : 'Nouvel exercice'}
               </div>
             )}
           </div>
@@ -223,6 +231,7 @@ export default function ExerciseCard({ exercise, item, prev, history = [], note,
             mainSets={mains}
             prevSets={prevSets}
             prevAt={prev?.at}
+            newHere={newHere}
             records={records}
             editing={editing}
             flash={flash}

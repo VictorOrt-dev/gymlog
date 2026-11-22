@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { editSessionSet, moveSessionToDay } from '../lib/session';
 import { sessionKcal } from '../lib/stats';
+import { gymOf, gymsOf } from '../lib/gyms';
 import { useStore } from '../lib/store';
 import { fmtInt, fmtSet, loadFactor, rirText, tonnage, work } from '../lib/training';
 import DayPicker from './DayPicker';
@@ -105,7 +106,9 @@ export default function SessionDetail({ session, onClose, onDelete }) {
 
   const byId = Object.fromEntries(state.exercises.map((e) => [e.id, e]));
   const { sets, volume, minutes } = sessionStats(session, (id) => loadFactor(byId[id]));
-  const energy = sessionKcal(session, state.profiles.find((p) => p.id === state.profileId)?.bw);
+  const profile = state.profiles.find((p) => p.id === state.profileId) ?? state.profiles[0];
+  const gyms = gymsOf(profile);
+  const energy = sessionKcal(session, profile?.bw);
   const when = new Date(session.startedAt);
 
   const apply = (i, j, patch) => {
@@ -142,6 +145,35 @@ export default function SessionDetail({ session, onClose, onDelete }) {
           notify('Date changée', () => saveSession(session));
         }}
       />
+
+      {/* Salle de la séance (si plusieurs) : corrigeable, les machines se comparent salle par salle */}
+      {gyms.length > 1 && (
+        <div className="mt-3">
+          <p className="mb-1 px-1 text-[13px] font-medium text-muted">Salle</p>
+          <div className="flex flex-wrap gap-x-2" role="radiogroup" aria-label="Salle de la séance">
+            {gyms.map((g) => {
+              const on = gymOf(session, profile) === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    if (on) return;
+                    const before = session;
+                    saveSession({ ...session, gymId: g.id });
+                    notify(`Séance rangée à « ${g.name} »`, () => saveSession(before));
+                  }}
+                  className="flex h-11 items-center"
+                >
+                  <span className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? 'bg-pink text-white' : 'bg-fill text-white/85 active:bg-fill-hi'}`}>{g.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Stat label="Durée" value={`${minutes} min`} />

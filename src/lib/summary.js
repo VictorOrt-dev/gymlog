@@ -5,7 +5,8 @@ import { bestOf, e1rm, historySets, liveRecords, main, pctChange, tonnage, work,
  * Compare chaque exercice à la dernière séance DU MÊME TYPE (même séance type, sinon même nom) ;
  * à défaut, à la dernière fois où l'exercice a été fait.
  */
-export function buildSummary(draft, sessions, endedAt = Date.now(), factorOf = () => 1) {
+/** `comparable(sessions, exerciseId)` : les séances comparables pour un exercice (machines : même salle seulement). */
+export function buildSummary(draft, sessions, endedAt = Date.now(), factorOf = () => 1, comparable = (list) => list) {
   const mine = sessions.filter((s) => s.profileId === draft.profileId && s.startedAt < draft.startedAt);
   const sameType = mine.filter((s) => (draft.templateId ? s.templateId === draft.templateId : s.name === draft.name)).at(-1) ?? null;
 
@@ -13,11 +14,13 @@ export function buildSummary(draft, sessions, endedAt = Date.now(), factorOf = (
     .filter((it) => it.sets.length)
     .map((it) => {
       const today = work(it.sets); // compteur : drop sets inclus
-      const ref = sameType?.items.find((i) => i.exerciseId === it.exerciseId && main(i.sets).length) ?? [...mine].reverse().flatMap((s) => s.items).find((i) => i.exerciseId === it.exerciseId && main(i.sets).length);
+      const pool = comparable(mine, it.exerciseId);
+      const same = sameType && pool.includes(sameType) ? sameType : null;
+      const ref = same?.items.find((i) => i.exerciseId === it.exerciseId && main(i.sets).length) ?? [...pool].reverse().flatMap((s) => s.items).find((i) => i.exerciseId === it.exerciseId && main(i.sets).length);
       const prev = ref ? main(ref.sets) : [];
       const best = main(it.sets).length ? bestOf(main(it.sets)) : null;
       const prevBest = prev.length ? bestOf(prev) : null;
-      const records = liveRecords(it.sets, historySets(mine, it.exerciseId)).filter(Boolean).length;
+      const records = liveRecords(it.sets, historySets(pool, it.exerciseId)).filter(Boolean).length;
       return {
         exerciseId: it.exerciseId,
         sets: today.length,
@@ -26,7 +29,7 @@ export function buildSummary(draft, sessions, endedAt = Date.now(), factorOf = (
         prevBest,
         change: best && prevBest ? pctChange(e1rm(best), e1rm(prevBest)) : null,
         records,
-        fromSameType: !!(sameType && sameType.items.some((i) => i.exerciseId === it.exerciseId)),
+        fromSameType: !!(same && same.items.some((i) => i.exerciseId === it.exerciseId)),
       };
     });
 

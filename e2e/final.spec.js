@@ -316,3 +316,57 @@ test('réparation à la mise à jour : une séance ouverte la veille et faite au
   const today = page.getByRole('button', { name: new RegExp(`^${['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][(new Date().getDay() + 6) % 7]} : fait \\(Dos\\)`) });
   await expect(today).toBeVisible();
 });
+
+test.describe('salles', () => {
+  test.beforeEach(async ({ page }) => {
+    await seed(page);
+    await page.getByRole('button', { name: 'Réglages et sauvegarde' }).click();
+    await page.getByRole('button', { name: 'Ajouter une salle' }).click();
+    const field = page.getByRole('textbox', { name: 'Nom de la salle 2' });
+    await field.fill('Basic');
+    await field.press('Enter');
+    await page.mouse.click(200, 15);
+  });
+
+  test('machine : comparée salle par salle ; barre : partout', async ({ page }) => {
+    await page.getByRole('button', { name: 'Démarrer Legs' }).click();
+    const pill = page.getByRole('button', { name: /^Salle : Ma salle/ });
+    await expect(pill).toBeVisible();
+    const legCurl = page.locator('main section').filter({ hasText: 'Leg curl' });
+    const squat = page.locator('main section').filter({ hasText: 'Squat' });
+    await expect(legCurl).toContainText('Dernière fois · 40 kg × 12');
+    await pill.click();
+    await page.getByRole('button', { name: 'Basic' }).click();
+    await expect(page.getByRole('button', { name: /^Salle : Basic/ })).toBeVisible();
+    await expect(legCurl).toContainText('Première fois dans cette salle'); // machine : autre salle, autre référence
+    await legCurl.getByRole('button', { expanded: false }).first().click();
+    await expect(legCurl.getByRole('textbox', { name: 'kg' })).not.toHaveValue('42,5'); // rien de pré-rempli depuis l'autre salle
+    await expect(legCurl).toContainText('Première fois ici');
+    await expect(squat).toContainText(/100( kg)? × 6/); // barre : l'historique (et l'objectif) comptent partout
+    await expect(squat).not.toContainText('Première fois');
+    // La salle est retenue pour la prochaine séance
+    await page.getByRole('button', { name: 'Terminer' }).click();
+    await page.getByRole('button', { name: 'Abandonner' }).click();
+    await page.getByRole('button', { name: 'Démarrer Pull' }).click();
+    await expect(page.getByRole('button', { name: /^Salle : Basic/ })).toBeVisible();
+  });
+
+  test('une séance passée se range dans une autre salle (annulable)', async ({ page }) => {
+    await page.getByRole('navigation').getByText('Progrès').click();
+    await page.locator('section').filter({ hasText: 'Dernières séances' }).getByRole('button', { name: /Legs/ }).first().click();
+    const group = page.getByRole('radiogroup', { name: 'Salle de la séance' });
+    await expect(group.getByRole('radio', { name: 'Ma salle' })).toHaveAttribute('aria-checked', 'true');
+    await group.getByRole('radio', { name: 'Basic' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Séance rangée à « Basic »' })).toBeVisible();
+    await expect(group.getByRole('radio', { name: 'Basic' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('une seule salle : aucune trace de salle dans la séance', async ({ page }) => {
+    await page.getByRole('button', { name: 'Réglages et sauvegarde' }).click();
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Supprimer Basic' }).click();
+    await page.mouse.click(200, 15);
+    await page.getByRole('button', { name: 'Démarrer Legs' }).click();
+    await expect(page.getByRole('button', { name: /^Salle :/ })).toHaveCount(0);
+  });
+});

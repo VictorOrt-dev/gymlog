@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { serializeBackup } from './backup';
 import { applySupersets, renameTemplateIn, startFromSets } from './session';
+import { currentGym, gymsOf } from './gyms';
 import { norm } from './training';
 import { CUSTOM_GROUP, DEFAULT_REST, VERSION, initialState, migrate, planFromChoice, templateFromModel, uid } from './defaults';
 
@@ -83,6 +84,7 @@ export function StoreProvider({ children }) {
             profileId: s.profileId,
             templateId: tpl?.id ?? null,
             name: tpl?.name || 'Séance libre',
+            gymId: currentGym(s.profiles.find((p) => p.id === s.profileId)), // la salle de la dernière séance
             startedAt: Date.now(),
             form: 'ok', // forme du jour : 'low' | 'ok' | 'high'
             items: applySupersets(
@@ -180,6 +182,36 @@ export function StoreProvider({ children }) {
             plans: { ...s.plans, [s.profileId]: planFromChoice(days, order) },
           };
         }),
+      // ── Salles ──
+      addGym: (name) => {
+        const id = uid();
+        set((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === s.profileId ? { ...p, gyms: [...gymsOf(p), { id, name }] } : p)) }));
+        return id;
+      },
+      renameGym: (id, name) =>
+        set((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === s.profileId ? { ...p, gyms: gymsOf(p).map((g) => (g.id === id ? { ...g, name } : g)) } : p)) })),
+      /** Supprime une salle (jamais la principale) : ses séances reviennent à la salle principale, rien n'est perdu. */
+      deleteGym: (id) =>
+        set((s) => {
+          const p = s.profiles.find((x) => x.id === s.profileId);
+          const gyms = gymsOf(p);
+          if (gyms[0].id === id) return s;
+          const main = gyms[0].id;
+          return {
+            ...s,
+            profiles: s.profiles.map((x) => (x.id === s.profileId ? { ...x, gyms: gyms.filter((g) => g.id !== id), gymId: x.gymId === id ? main : x.gymId } : x)),
+            sessions: s.sessions.some((x) => x.gymId === id) ? s.sessions.map((x) => (x.gymId === id ? { ...x, gymId: main } : x)) : s.sessions,
+          };
+        }),
+      /** Salle de la séance en cours (et salle par défaut des prochaines). */
+      setSessionGym: (id) =>
+        set((s) => {
+          const drafts = { ...s.drafts };
+          if (drafts[s.profileId]) drafts[s.profileId] = { ...drafts[s.profileId], gymId: id };
+          return { ...s, drafts, profiles: s.profiles.map((p) => (p.id === s.profileId ? { ...p, gymId: id } : p)) };
+        }),
+      setExerciseMachine: (id, machine) => set((s) => ({ ...s, exercises: s.exercises.map((e) => (e.id === id ? { ...e, machine } : e)) })),
+
       /** Poids de corps (kg) et sexe ('h' | 'f') : uniquement pour situer sa force (repères ramenés au poids). */
       setProfileInfo: (patch) => set((s) => ({ ...s, profiles: s.profiles.map((p) => (p.id === s.profileId ? { ...p, ...patch } : p)) })),
 

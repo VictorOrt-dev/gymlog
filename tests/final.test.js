@@ -244,3 +244,47 @@ describe('Séance ouverte un jour, faite plus tard', async () => {
     expect(after.templates).toEqual(s.templates);
   });
 });
+
+describe('Salles : les machines se comparent salle par salle', async () => {
+  const { gymOf, currentGym, comparableSessions, splitsByGym, latestGymFor, gymsWithData } = await import('../src/lib/gyms');
+  const { lastPerformances } = await import('../src/lib/training');
+  const profile = { id: 'p', gyms: [{ id: 'a', name: 'Maison' }, { id: 'b', name: 'Basic' }], gymId: 'b' };
+  const S = (id, gymId, w, at) => ({ id, profileId: 'p', startedAt: at, gymId, items: [{ exerciseId: 'leg-extension', sets: [{ w, r: 10, rir: 1 }] }, { exerciseId: 'curl-halteres', sets: [{ w: 14, r: 10, rir: 1 }] }] });
+  const sessions = [S('s1', undefined, 80, 1), S('s2', 'b', 50, 2), S('s3', 'zzz', 82.5, 3)];
+  const machine = { id: 'leg-extension', machine: true };
+  const free = { id: 'curl-halteres', pair: true };
+
+  it('une séance sans salle (ou d’une salle supprimée) appartient à la salle principale', () => {
+    expect(sessions.map((s) => gymOf(s, profile))).toEqual(['a', 'b', 'a']);
+    expect(currentGym(profile)).toBe('b');
+    expect(currentGym({ gyms: profile.gyms, gymId: 'zzz' })).toBe('a');
+  });
+  it('machine : seules les séances de la même salle comptent', () => {
+    expect(comparableSessions(sessions, machine, 'b', profile).map((s) => s.id)).toEqual(['s2']);
+    expect(lastPerformances(comparableSessions(sessions, machine, 'a', profile), 'p')['leg-extension'].sets[0].w).toBe(82.5);
+    expect(lastPerformances(comparableSessions(sessions, machine, 'b', profile), 'p')['leg-extension'].sets[0].w).toBe(50);
+  });
+  it('haltères, barres : comparés partout', () => expect(comparableSessions(sessions, free, 'b', profile)).toBe(sessions));
+  it('une seule salle : rien n’est séparé', () => expect(splitsByGym(machine, { gyms: [profile.gyms[0]] })).toBe(false));
+  it('courbes : salle de la dernière fois, et salles qui ont des données', () => {
+    expect(latestGymFor(sessions, 'leg-extension', profile)).toBe('a');
+    expect(gymsWithData(sessions, 'leg-extension', profile).map((g) => g.id)).toEqual(['a', 'b']);
+  });
+  it('mise à jour v7 → v8 : salle principale ajoutée, aucune séance réécrite, machines cochées', () => {
+    const s = initialState();
+    s.v = 7;
+    s.profiles = s.profiles.map(({ gyms, gymId, ...p }) => p); // eslint-disable-line no-unused-vars
+    s.exercises = s.exercises.map(({ machine, ...e }) => e); // eslint-disable-line no-unused-vars
+    s.exercises.push({ id: 'perso', name: 'Ma machine', group: 'Perso', inc: 5, rest: 90, range: [8, 12], sec: [] });
+    s.sessions = [{ id: 'x', profileId: s.profileId, startedAt: 1, endedAt: 2, items: [{ exerciseId: 'leg-extension', sets: [{ w: 80, r: 8, rir: 1 }] }] }];
+    const after = migrate(structuredClone(s));
+    expect(after.sessions).toEqual(s.sessions);
+    expect(after.profiles[0].gyms).toEqual([{ id: 'salle-principale', name: 'Ma salle' }]);
+    const byId = Object.fromEntries(after.exercises.map((e) => [e.id, e]));
+    expect(byId['leg-extension'].machine).toBe(true);
+    expect(byId['ecarte-poulie'].machine).toBe(true);
+    expect(byId['developpe-couche'].machine).toBeUndefined();
+    expect(byId['curl-halteres'].machine).toBeUndefined();
+    expect(byId.perso.machine).toBeUndefined(); // perso : à cocher soi-même
+  });
+});

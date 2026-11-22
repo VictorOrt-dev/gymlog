@@ -30,6 +30,7 @@ test('forme du jour : « Fatigué » allège l’objectif', async ({ page }) => 
   await page.getByRole('radio', { name: 'Fatigué' }).click();
   await expect(card).toContainText('Jour sans');
   await expect(card).toContainText('75 kg × 8');
+  await expect(card.getByRole('textbox', { name: 'kg' })).toHaveValue('75'); // la saisie suit l'objectif allégé
 });
 
 test('drop set : noté à part, hors comparaison', async ({ page }) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BIOMECH, RANGES, exerciseNameError } from '../lib/defaults';
 import { useStore } from '../lib/store';
 import { Pencil } from './Icons';
+import { gymsOf } from '../lib/gyms';
 
 /**
  * Les réglages d'un exercice, au même endroit partout (séance et séances types) :
@@ -9,7 +10,7 @@ import { Pencil } from './Icons';
  * L'historique est lié à l'exercice, pas à son nom : renommer ne perd ni courbe ni record.
  */
 export default function ExerciseSettings({ exerciseId, onSwap, swapLabel = 'Essayer à la place', exclude = [] }) {
-  const { state, renameExercise, setExerciseRange, setExercisePair, setNote } = useStore();
+  const { state, renameExercise, setExerciseRange, setExercisePair, setExerciseMachine, setNote } = useStore();
   const ex = state.exercises.find((e) => e.id === exerciseId);
   const [name, setName] = useState(ex?.name ?? '');
   useEffect(() => setName(ex?.name ?? ''), [exerciseId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,6 +65,30 @@ export default function ExerciseSettings({ exerciseId, onSwap, swapLabel = 'Essa
       <p className="mb-4 px-1 text-[13px] leading-snug text-muted">
         {ex.pair ? 'Note le poids d’une haltère (28 kg) : le tonnage compte les deux (56 kg par rep).' : 'Barre, machine ou une seule haltère : le poids noté est le poids soulevé.'}
       </p>
+
+      {/* Salles : seulement si tu en as plusieurs */}
+      {gymsOf(state.profiles.find((p) => p.id === state.profileId)).length > 1 && (
+        <>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!!ex.machine}
+            onClick={() => setExerciseMachine(exerciseId, !ex.machine)}
+            className="mb-1 flex min-h-14 w-full items-center gap-3 rounded-xl bg-fill py-2 pl-3.5 pr-3 text-left active:bg-fill-hi"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-semibold">Dépend de la machine</span>
+              <span className="block text-[13px] leading-snug text-muted">Les charges changent d’une salle à l’autre</span>
+            </span>
+            <span className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${ex.machine ? 'bg-pink' : 'bg-fill-hi'}`} aria-hidden="true">
+              <span className={`absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform ${ex.machine ? 'translate-x-[22px]' : 'translate-x-[2px]'}`} />
+            </span>
+          </button>
+          <p className="mb-4 px-1 text-[13px] leading-snug text-muted">
+            {ex.machine ? 'Comparé uniquement aux séances faites dans la même salle : objectif, records et courbe par salle.' : 'Comparé dans toutes les salles (barre, haltères, poids du corps).'}
+          </p>
+        </>
+      )}
 
       {/* Biomécanique : une piste, jamais une obligation — le plaisir et la régularité comptent plus que l'exercice parfait */}
       {(alt || bio?.tip) && (

@@ -8,6 +8,7 @@ import ProgressDetail from './ProgressDetail';
 import ProgressSection from './ProgressSection';
 import SessionDetail, { sessionStats } from './SessionDetail';
 import SettingsSheet from './SettingsSheet';
+import { comparableSessions, latestGymFor, splitsByGym } from '../lib/gyms';
 import Sheet from './Sheet';
 import { useToast } from './Toast';
 import { ChevronRight, TabProgress } from './Icons';
@@ -202,7 +203,10 @@ export default function ProgressTab() {
 
   const deloadUntil = state.deload?.[pid] ?? 0;
   const deloadActive = deloadUntil > Date.now();
-  const stalling = useMemo(() => stallingExercises(mine, (id) => isStalling(seriesFor(mine, id).points.map((p) => p.value))), [mine]);
+  const stalling = useMemo(() => {
+    const pool = (id) => (splitsByGym(byId[id], profile) ? comparableSessions(mine, byId[id], latestGymFor(mine, id, profile), profile) : mine); // machines : salle par salle
+    return stallingExercises(mine, (id) => isStalling(seriesFor(pool(id), id).points.map((p) => p.value)));
+  }, [mine, byId, profile]);
 
   const remove = (s) => {
     deleteSession(s.id);

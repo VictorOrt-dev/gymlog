@@ -5,6 +5,7 @@ import { linkSuperset, moveItem, removeItem, replaceItem, startFromSets, superse
 import { useStore } from '../lib/store';
 import { sessionProgress } from '../lib/stats';
 import { buildSummary } from '../lib/summary';
+import { comparableSessions, currentGym, gymOf, gymsOf, splitsByGym } from '../lib/gyms';
 import { historySets, isStalling, lastPerformances, loadFactor, mmss, seriesFor, work } from '../lib/training';
 import ExerciseCard from './ExerciseCard';
 import ExerciseSettings from './ExerciseSettings';
@@ -13,7 +14,7 @@ import ProgressDetail from './ProgressDetail';
 import RestTimer from './RestTimer';
 import Sheet from './Sheet';
 import { useToast } from './Toast';
-import { Back, Plus, Up } from './Icons';
+import { Back, Check, ChevronRight, Plus, Up } from './Icons';
 
 /** Isolé pour que seul ce texte se redessine chaque seconde, pas toute la séance. */
 function Elapsed({ since }) {
@@ -31,29 +32,43 @@ const firstIncomplete = (items) => Math.max(0, items.findIndex((it) => !it.sets.
  * En binôme : un tap sur l'avatar du pote, et on passe sur SA séance (son exercice ouvert, son chrono).
  */
 export default function SessionLogger({ onExit, onFinished }) {
-  const { state, setDraft, finishSession, setExerciseRest, rememberSupersets } = useStore();
+  const { state, setDraft, finishSession, setExerciseRest, rememberSupersets, setSessionGym } = useStore();
   const pid = state.profileId;
   const draft = state.drafts[pid];
   const items = draft?.items ?? [];
 
   const byId = useMemo(() => Object.fromEntries(state.exercises.map((e) => [e.id, e])), [state.exercises]);
-  const last = useMemo(() => lastPerformances(state.sessions, pid), [state.sessions, pid]);
   const notes = state.notes?.[pid] ?? {};
   const mineSessions = useMemo(() => state.sessions.filter((s) => s.profileId === pid), [state.sessions, pid]);
+  // Salle de la séance : les machines et poulies ne se comparent qu'aux séances faites dans la même salle
+  const profile = state.profiles.find((p) => p.id === pid) ?? state.profiles[0];
+  const gyms = gymsOf(profile);
+  const gym = draft ? gymOf(draft, profile) : currentGym(profile);
+  const gymName = gyms.find((g) => g.id === gym)?.name ?? '';
+  const exKey = items.map((it) => it.exerciseId).join();
+  const pools = useMemo(() => Object.fromEntries(items.map((it) => [it.exerciseId, comparableSessions(mineSessions, byId[it.exerciseId], gym, profile)])), [mineSessions, exKey, byId, gym, profile]); // eslint-disable-line react-hooks/exhaustive-deps
+  const last = useMemo(() => {
+    const out = {};
+    for (const [id, pool] of Object.entries(pools)) {
+      const p = lastPerformances(pool, pid)[id];
+      if (p) out[id] = p;
+    }
+    return out;
+  }, [pools, pid]);
+  // Déjà fait, mais jamais dans cette salle (machine) : on pose une nouvelle référence
+  const newHere = (id) => !last[id] && splitsByGym(byId[id], profile) && mineSessions.some((s) => s.items.some((i) => i.exerciseId === id && i.sets.length));
   // Historique de travail de chaque exercice : le carnet de records en direct
-  const histories = useMemo(() => Object.fromEntries(items.map((it) => [it.exerciseId, historySets(mineSessions, it.exerciseId)])), [mineSessions, items.map((it) => it.exerciseId).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const histories = useMemo(() => Object.fromEntries(Object.entries(pools).map(([id, pool]) => [id, historySets(pool, id)])), [pools]);
   // Stagnation : meilleure série (1RM estimé) qui ne progresse plus depuis 3 séances
-  const stalled = useMemo(() => {
-    const mine = state.sessions.filter((s) => s.profileId === pid);
-    return Object.fromEntries(items.map((it) => [it.exerciseId, isStalling(seriesFor(mine, it.exerciseId).points.map((p) => p.value))]));
-  }, [state.sessions, pid, items.map((it) => it.exerciseId).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stalled = useMemo(() => Object.fromEntries(Object.entries(pools).map(([id, pool]) => [id, isStalling(seriesFor(pool, id).points.map((p) => p.value))])), [pools]);
 
   const [open, setOpenState] = useState(() => draft?.open ?? firstIncomplete(items));
   const [picking, setPicking] = useState(null); // null | 'add' | index de l'exercice à remplacer
   const [menu, setMenu] = useState(null); // index de l'exercice dont on organise la place
   const [confirming, setConfirming] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [chartOf, setChartOf] = useState(null); // courbe d'un exercice, ouverte sans quitter la séance
+  const [chartOf, setChartOf] = useState(null);
+  const [gymPicking, setGymPicking] = useState(false); // courbe d'un exercice, ouverte sans quitter la séance
   const timer = useRestTimer();
   const notify = useToast();
   useWakeLock(true);
@@ -143,7 +158,7 @@ export default function SessionLogger({ onExit, onFinished }) {
 
   const finish = () => {
     if (!confirming) return setConfirming(true);
-    const summary = any ? buildSummary(startFromSets(draft), state.sessions, Date.now(), (id) => loadFactor(byId[id])) : null; // avant d'archiver : comparaison avec l'historique d'avant
+    const summary = any ? buildSummary(startFromSets(draft), state.sessions, Date.now(), (id) => loadFactor(byId[id]), (list, id) => comparableSessions(list, byId[id], gym, profile)) : null; // avant d'archiver : comparaison avec l'historique d'avant
     timer.stop();
     finishSession();
     onFinished({ summary, sessionId: draft.id });
@@ -210,6 +225,21 @@ export default function SessionLogger({ onExit, onFinished }) {
       </header>
 
       <main className="mx-auto max-w-md space-y-3 px-3 pt-3">
+        {/* Salle : seulement si tu en as plusieurs. Les machines se comparent salle par salle. */}
+        {gyms.length > 1 && (
+          <button
+            onClick={() => setGymPicking(true)}
+            aria-label={`Salle : ${gymName}. Changer de salle`}
+            className="flex h-11 max-w-full items-center gap-1.5 rounded-full bg-card pl-3.5 pr-3 text-[15px] font-semibold active:opacity-60"
+          >
+            <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-pink" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z" />
+              <circle cx="12" cy="10" r="2.3" />
+            </svg>
+            <span className="truncate">{gymName}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 rotate-90 text-muted" />
+          </button>
+        )}
         {items.map((it, i) => (
           <ExerciseCard
             key={it.exerciseId}
@@ -219,6 +249,7 @@ export default function SessionLogger({ onExit, onFinished }) {
             history={histories[it.exerciseId]}
             note={notes[it.exerciseId]}
             stalled={stalled[it.exerciseId]}
+            newHere={newHere(it.exerciseId)}
             open={open === i}
             onToggle={() => setOpen(open === i ? -1 : i)}
             onMenu={() => {
@@ -329,6 +360,25 @@ export default function SessionLogger({ onExit, onFinished }) {
             </button>
           </>
         )}
+      </Sheet>
+
+      <Sheet open={gymPicking} onClose={() => setGymPicking(false)} title="Salle de cette séance">
+        <div className="overflow-hidden rounded-2xl bg-fill">
+          {gyms.map((g) => (
+            <button
+              key={g.id}
+              onClick={() => {
+                setSessionGym(g.id);
+                setGymPicking(false);
+              }}
+              className="sep flex h-12 w-full items-center justify-between px-4 text-[17px] active:bg-fill-hi"
+            >
+              <span className="truncate">{g.name}</span>
+              {g.id === gym && <Check className="h-5 w-5 shrink-0 text-pink" strokeWidth={3} />}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 px-4 text-[13px] leading-snug text-muted">Machines et poulies : comparées aux séances de cette salle uniquement. Barres, haltères et poids du corps : comparés partout. Tes salles se gèrent dans Réglages.</p>
       </Sheet>
 
       <ProgressDetail exerciseId={chartOf} onClose={() => setChartOf(null)} backLabel="Séance" />
