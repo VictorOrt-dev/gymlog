@@ -56,6 +56,9 @@ export function validate(data) {
     check(p.sex == null || p.sex === 'h' || p.sex === 'f', `Profil « ${p.name} » : sexe invalide`);
     check(p.gyms == null || (Array.isArray(p.gyms) && p.gyms.length > 0 && p.gyms.every((g) => isObj(g) && isStr(g.id) && typeof g.name === 'string')), `Profil « ${p.name} » : salles invalides`);
     check(p.gymId == null || isStr(p.gymId), `Profil « ${p.name} » : salle courante invalide`);
+    check(p.height == null || isNum(p.height, 100, 250), `Profil « ${p.name} » : taille invalide`);
+    check(p.birthYear == null || (Number.isInteger(p.birthYear) && p.birthYear >= 1900 && p.birthYear <= 2100), `Profil « ${p.name} » : année de naissance invalide`);
+    check(p.coachNote == null || (typeof p.coachNote === 'string' && p.coachNote.length <= 2000), `Profil « ${p.name} » : note pour le coach invalide`);
   });
   const profileIds = new Set(data.profiles.map((p) => p.id));
   check(profileIds.size === data.profiles.length, 'Deux profils ont le même identifiant.');

@@ -370,3 +370,34 @@ test.describe('salles', () => {
     await expect(page.getByRole('button', { name: /^Salle :/ })).toHaveCount(0);
   });
 });
+
+test('rapport pour ton coach : aperçu, profil à compléter, options, copie', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await seed(page);
+  await page.getByRole('navigation').getByText('Progrès').click();
+  await page.getByRole('button', { name: /Rapport pour ton coach/ }).click();
+  const report = page.getByRole('dialog', { name: 'Rapport pour ton coach' });
+  const preview = report.getByLabel('Aperçu du rapport');
+  await expect(preview).toContainText('# Rapport d’entraînement — 8 semaines');
+  await expect(preview).toContainText('### Développé couché');
+  await expect(preview).toContainText('1RM estimé');
+  await expect(preview).toContainText('## Journal des séances');
+  // Compléter le profil depuis le rapport
+  await report.getByRole('button', { name: /Ajouter sexe, poids, taille, âge/ }).click();
+  const height = page.getByRole('textbox', { name: 'Taille en centimètres' });
+  await height.fill('180');
+  await height.press('Enter');
+  await page.mouse.click(200, 15);
+  await expect(preview).toContainText('Athlète : Victor · 1,80 m');
+  // Options
+  await report.getByRole('switch', { name: /Journal détaillé/ }).click();
+  await expect(preview).not.toContainText('## Journal des séances');
+  await report.getByRole('switch', { name: /Consigne pour une IA/ }).click();
+  await expect(preview).toContainText('Tu es un coach expert en hypertrophie');
+  await report.getByRole('radio', { name: '4 semaines' }).click();
+  await expect(preview).toContainText('# Rapport d’entraînement — 4 semaines');
+  // Copier
+  await report.getByRole('button', { name: 'Copier' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Rapport copié' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Tu es un coach expert');
+});

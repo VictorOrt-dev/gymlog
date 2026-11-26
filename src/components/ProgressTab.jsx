@@ -8,6 +8,7 @@ import ProgressDetail from './ProgressDetail';
 import ProgressSection from './ProgressSection';
 import SessionDetail, { sessionStats } from './SessionDetail';
 import SettingsSheet from './SettingsSheet';
+import ReportScreen from './ReportScreen';
 import { comparableSessions, latestGymFor, splitsByGym } from '../lib/gyms';
 import Sheet from './Sheet';
 import { useToast } from './Toast';
@@ -182,6 +183,7 @@ export default function ProgressTab() {
   const [week, setWeek] = useState(null); // null = automatique (semaine dernière tant que celle-ci est vide)
   const [assigning, setAssigning] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [report, setReport] = useState(false);
   const profile = state.profiles.find((p) => p.id === pid) ?? state.profiles[0];
 
   const mine = useMemo(() => state.sessions.filter((s) => s.profileId === pid), [state.sessions, pid]);
@@ -320,6 +322,15 @@ export default function ProgressTab() {
             </div>
             <p className="mt-2 px-4 text-[13px] text-muted">Touche une séance pour la revoir, corriger une série ou changer sa date.</p>
           </Block>
+
+          {/* Rapport pour un coach ou une IA */}
+          <button onClick={() => setReport(true)} className="mt-6 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-card py-3 pl-4 pr-3 text-left active:opacity-70">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-semibold">Rapport pour ton coach</span>
+              <span className="block text-[15px] text-muted">Exercices, charges, évolution : à envoyer ou à coller dans une IA</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+          </button>
         </>
       )}
 
@@ -343,6 +354,7 @@ export default function ProgressTab() {
       </Sheet>
 
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
+      <ReportScreen open={report} onClose={() => setReport(false)} />
       <ProgressDetail exerciseId={progressOf} onClose={() => setProgressOf(null)} />
       <SessionDetail session={mine.find((s) => s.id === detailId)} onClose={() => setDetailId(null)} onDelete={() => remove(mine.find((s) => s.id === detailId))} />
     </Page>

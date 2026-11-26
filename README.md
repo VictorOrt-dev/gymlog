@@ -35,6 +35,8 @@ Pendant la séance, tout est sur la carte de l'exercice :
 
 **Plusieurs salles ?** Dans Réglages, « Mes salles ». Une pastille en haut de la séance indique la salle (celle de ta dernière séance, un tap pour changer). Les exercices **sur machine ou poulie** (cochés d'office, interrupteur « Dépend de la machine ») ne se comparent qu'aux séances de **la même salle** : dernière fois, objectif, records, courbe (avec un sélecteur de salle dans Progrès). Barres, haltères et poids du corps se comparent partout. Une séance passée se range dans une autre salle depuis son détail. Avec une seule salle, rien de tout ça n'apparaît.
 
+**Rapport pour ton coach** (en bas de Progrès) : sur 4, 8 ou 12 semaines, ton profil (sexe, âge, taille, poids, contexte), la régularité, le volume par muscle, la progression de chaque exercice (1RM estimé, meilleure série, dernière séance, stagnations, salle par salle pour les machines), le niveau de force et le journal détaillé. En texte simple : « Envoyer » (WhatsApp, mail…) ou « Copier » pour le coller dans une IA, avec en option une consigne d'analyse en tête. Fabriqué sur le téléphone, envoyé seulement si tu le décides.
+
 **Sauvegarde en 1 tap** : le menu « Partager » du téléphone (iCloud Drive, Google Drive, AirDrop…), avec un rappel sur l'accueil quand des séances ne sont pas à l'abri. **Envoyer une séance type à un pote** : un lien, sans serveur ; il l'ajoute en un tap.
 
 **Une erreur de saisie ?** Dans le détail d'une séance passée, touche une série pour corriger sa charge, ses reps ou son RIR, la supprimer ou la passer en échauffement (avec « Annuler »). Objectifs, records et courbes se recalculent aussitôt.

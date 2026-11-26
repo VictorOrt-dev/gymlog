@@ -7,6 +7,33 @@ import { useToast } from './Toast';
 import { Close, Plus } from './Icons';
 import { gymsOf } from '../lib/gyms';
 
+/** Champ numérique entier (taille, année) : enregistré en quittant le champ ; hors bornes → vidé. */
+function NumField({ label, unit, value, min, max, ariaLabel, onSave }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block px-1 text-[13px] font-medium text-muted">{label}</span>
+      <span className="relative block">
+        <input
+          defaultValue={value ?? ''}
+          inputMode="numeric"
+          placeholder="—"
+          aria-label={ariaLabel}
+          onBlur={(e) => {
+            const v = parseInt(e.target.value, 10);
+            const ok = v >= min && v <= max ? v : null;
+            if (ok !== (value ?? null)) onSave(ok);
+            e.target.value = ok ?? '';
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          enterKeyHint="done"
+          className={`h-12 w-full rounded-xl bg-fill pl-4 font-num text-[17px] outline-none placeholder:text-muted focus:ring-1 focus:ring-pink ${unit ? 'pr-11' : 'pr-4'}`}
+        />
+        {unit && <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[15px] text-muted">{unit}</span>}
+      </span>
+    </label>
+  );
+}
+
 /** Sauvegarde à refaire : des séances depuis le dernier export, et plus d'une semaine (ou jamais, dès 3 séances). */
 export const isExportStale = (state) => {
   const since = state.sessions.filter((s) => s.startedAt > (state.lastExport ?? 0)).length;
@@ -96,7 +123,11 @@ export default function SettingsSheet({ open, onClose }) {
           </div>
         </div>
       </div>
-      <p className="mt-2 px-4 text-[13px] text-muted">Seulement pour situer ta force dans Progrès.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <NumField label="Taille" unit="cm" value={profile.height} min={100} max={250} ariaLabel="Taille en centimètres" onSave={(height) => setProfileInfo({ height })} />
+        <NumField label="Année de naissance" value={profile.birthYear} min={1920} max={new Date().getFullYear() - 10} ariaLabel="Année de naissance" onSave={(birthYear) => setProfileInfo({ birthYear })} />
+      </div>
+      <p className="mt-2 px-4 text-[13px] text-muted">Facultatif. Sert à situer ta force et au rapport pour ton coach. Rien ne quitte ton téléphone sans toi.</p>
 
       <h3 className="mb-2 mt-7 px-1 text-[20px] font-bold tracking-tight">Mes salles</h3>
       <div className="overflow-hidden rounded-2xl bg-fill">

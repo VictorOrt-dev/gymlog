@@ -288,3 +288,49 @@ describe('Salles : les machines se comparent salle par salle', async () => {
     expect(byId.perso.machine).toBeUndefined(); // perso : à cocher soi-même
   });
 });
+
+describe('Rapport pour coach / IA', async () => {
+  const { buildReport, athleteLine, ageOf } = await import('../src/lib/report');
+  const now = new Date(2026, 10, 26, 12).getTime();
+  const at = (daysAgo, h = 18) => new Date(2026, 10, 26 - daysAgo, h).getTime();
+  const state = () => {
+    const s = migrate(initialState());
+    s.profiles = s.profiles.map((p) => ({ ...p, name: 'Victor', sex: 'h', bw: 80, height: 180, birthYear: 1999, coachNote: 'Épaule droite sensible' }));
+    const pid = s.profileId;
+    const mk = (id, daysAgo, items) => ({ id, profileId: pid, templateId: null, name: 'Push', startedAt: at(daysAgo), endedAt: at(daysAgo) + 60 * 60e3, items });
+    s.sessions = [
+      mk('old', 120, [{ exerciseId: 'developpe-couche', sets: [{ w: 60, r: 8, rir: 2 }] }]), // hors période
+      mk('a', 40, [{ exerciseId: 'developpe-couche', sets: [{ w: 40, r: 10, rir: null, wu: true }, { w: 80, r: 8, rir: 2 }, { w: 80, r: 7, rir: 1 }] }, { exerciseId: 'curl-halteres', sets: [{ w: 14, r: 10, rir: 1 }] }]),
+      mk('b', 3, [{ exerciseId: 'developpe-couche', sets: [{ w: 85, r: 8, rir: 2 }, { w: 85, r: 6, rir: 0 }, { w: 65, r: 10, rir: 0, t: 'drop' }] }]),
+    ];
+    return s;
+  };
+
+  it('athlète : seulement ce qui est renseigné', () => {
+    expect(athleteLine({ name: 'Victor', sex: 'h', bw: 80, height: 180, birthYear: 1999 }, now)).toBe('Victor · Homme · 27 ans · 1,80 m · 80 kg');
+    expect(athleteLine({ name: 'Léa' })).toBe('Léa');
+    expect(ageOf(null)).toBeNull();
+  });
+  it('contient profil, résumé, volume, progression, niveau et journal — sans échauffements ni séance hors période', () => {
+    const r = buildReport(state(), { weeks: 8, now });
+    expect(r).toContain('Athlète : Victor · Homme · 27 ans · 1,80 m · 80 kg');
+    expect(r).toContain('Contexte : Épaule droite sensible');
+    expect(r).toContain('- 2 séances sur 8 semaines ; 2 semaines entraînées, 1 séance par semaine entraînée');
+    expect(r).toContain('- Pectoraux : 2,3\n'); // (2 + 2,5 séries dures) / 2 semaines entraînées — les semaines vides ne diluent pas
+    expect(r).toContain('## Volume moyen par muscle');
+    expect(r).toMatch(/### Développé couché — 2 séances · fourchette 5–8/);
+    expect(r).toContain('- 1RM estimé : 106,5 → 113,5 kg (+7 %)'); // 80×8 RIR 2 → 85×8 RIR 2
+    expect(r).toContain('Dernière séance (23 nov.) : 85×8 RIR 2 · 85×6 échec');
+    expect(r).toMatch(/### Curl haltères — 1 séance · 2 haltères \(poids d’une\)/);
+    expect(r).toContain('## Niveau de force');
+    expect(r).toContain('drop 65×10 échec');
+    expect(r).not.toContain('40×10'); // échauffement
+    expect(r).not.toContain('60×8'); // hors période
+  });
+  it('options : sans journal, avec consigne pour une IA', () => {
+    const r = buildReport(state(), { weeks: 8, now, journal: false, prompt: true });
+    expect(r.startsWith('Tu es un coach expert')).toBe(true);
+    expect(r).not.toContain('## Journal des séances');
+  });
+  it('période vide : un rapport clair, sans erreur', () => expect(buildReport(state(), { weeks: 1, now: at(-30) })).toContain('Aucune séance sur la période.'));
+});
